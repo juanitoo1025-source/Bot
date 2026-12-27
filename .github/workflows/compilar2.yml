@@ -1,0 +1,37 @@
+name: Compilar bot v2
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - name: Compilar
+        run: |
+          yq '.jobs.compilar.steps[1].run' .github/workflows/compilar.yml > crear.sh
+          bash -e crear.sh
+          cd BotTendencia
+          e=0
+          dotnet build -c Release > ../log.txt 2>&1 || e=$?
+          cat ../log.txt
+          a=$(find "$GITHUB_WORKSPACE" "$HOME" -type f -name '*.algo' 2>/dev/null | head -n 1 || true)
+          if [ "$e" = 0 ] && [ -n "$a" ]; then
+            cp "$a" ../BotFinal.algo
+            exit 0
+          fi
+          {
+            echo "salida $e"
+            tail -n 40 ../log.txt
+            find bin -type f || true
+            find "$HOME/.nuget/packages/ctrader.automate" -name '*.targets' -exec cat {} + || true
+          } > ../diag.txt 2>&1
+          echo "::error title=Diagnostico::$(sed 's/%/%25/g' ../diag.txt | tr -d '\r' | awk '{printf "%s%%0A", $0}')"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BotTendencia
+          path: BotFinal.algo
